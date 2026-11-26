@@ -204,7 +204,7 @@ async function startApp() {
 function scenario() {
   const adults = Number(document.getElementById("adults-number").value);
   return {
-    adults: Number.isFinite(adults) ? adults : 50,
+    adults: Number.isFinite(adults) ? adults : 35,
     children: Number(document.getElementById("children-number").value) || 0,
     barHours: Number(document.getElementById("bar-hours").value) || 0
   };
