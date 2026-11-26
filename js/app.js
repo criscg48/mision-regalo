@@ -46,6 +46,15 @@ const normalizePlace = (item, index) => {
     const value = Number(item[key] ?? base[key] ?? fallback);
     return Number.isFinite(value) && value >= 0 ? value : fallback;
   };
+  const legacyBarRate = number("extraRate");
+  const barRates = Array.isArray(item.barRates)
+    ? Array.from({ length: 3 }, (_, rateIndex) => {
+      const rawRate = item.barRates[rateIndex];
+      if (rawRate === null || rawRate === undefined || rawRate === "") return null;
+      const rate = Number(rawRate);
+      return Number.isFinite(rate) && rate >= 0 ? rate : null;
+    })
+    : legacyBarRate > 0 ? Array(3).fill(legacyBarRate) : [null, null, null];
   return {
     id: String(item.id || `lugar-${Date.now()}-${index}`),
     name: String(item.name || "Lugar sin nombre").slice(0, 120),
@@ -60,7 +69,7 @@ const normalizePlace = (item, index) => {
     exclusive: exclusiveStatus ? exclusiveStatus === "yes" : Boolean(item.exclusive ?? base.exclusive),
     exclusiveKnown: exclusiveStatus ? exclusiveStatus !== "pending" : typeof item.exclusiveKnown === "boolean" ? item.exclusiveKnown : (typeof item.exclusive === "boolean" || typeof base.exclusive === "boolean"),
     rent: number("rent"), adultMenu: number("adultMenu"), childMenu: number("childMenu"), minimumSpend: number("minimumSpend"),
-    includedHours: number("includedHours"), extraRate: number("extraRate"),
+    includedHours: number("includedHours"), barRates, extraRate: barRates[0] ?? 0,
     extraType: ["person", "fixed", "pending"].includes(item.extraType) ? item.extraType : (base.extraType || "pending"),
     minimum: number("minimum"), minimumBar: number("minimumBar"),
     outdoor: fields.outdoor.includes(item.outdoor) ? item.outdoor : (base.outdoor || "Revisar / Pendiente de confirmar"),
@@ -236,11 +245,15 @@ function estimate(place) {
   const foodNet = adults * adultRateLow + children * place.childMenu + addonLow;
   const foodNetMax = adults * adultRateHigh + children * place.childMenu + addonHigh;
   const extraCount = Math.max(0, barHours - place.includedHours);
+  const applicableBarRates = place.barRates.slice(0, Math.min(extraCount, 3));
+  const venueBarRateTotal = applicableBarRates.reduce((sum, rate) => sum + (rate ?? 0), 0);
+  const unpricedBarHours = Math.max(0, extraCount - applicableBarRates.length)
+    + applicableBarRates.filter(rate => rate === null).length;
   const venueBarNet = place.extraType === "pending"
     ? 0
     : place.extraType === "fixed"
-      ? extraCount * place.extraRate
-      : extraCount * place.extraRate * guests;
+      ? venueBarRateTotal
+      : venueBarRateTotal * guests;
   const barGroups = new Map();
   pricedMenus.filter(menu => menu.role === "addon" && menu.unit === "guestHour").forEach(menu => {
     const group = menu.group || "Barra libre";
@@ -276,11 +289,13 @@ function estimate(place) {
   const totalMax = foodAndBarMax + venueCost + fees + extrasSubtotal;
   const pendingMenuPrices = selectedMenus.some(menu => menu.priceMin === 0 && menu.priceMax === 0);
   const needsMenuPrice = place.adultMenu === 0 && !baseMenus.length;
+  const barRatePending = extraCount > 0
+    && (place.extraType === "pending" || unpricedBarHours > 0);
   return {
     adults, children, guests, barHours, foodNet, foodNetMax, adultRateLow, adultRateHigh, barNet, venueNet, fees,
     minimumSpendAdjustment, minimumSpendAdjustmentMax,
     menuBarRateLow, menuBarRateHigh, barNetMax,
-    extraCount, extraBreakdown, extrasSubtotal, total, totalMax,
+    extraCount, unpricedBarHours, barRatePending, extraBreakdown, extrasSubtotal, total, totalMax,
     perGuest: guests ? total / guests : 0, perGuestMax: guests ? totalMax / guests : 0,
     hasMenuRange: total !== totalMax, pendingMenuPrices, needsMenuPrice
   };
@@ -290,6 +305,23 @@ function moneyRange(low, high) {
 }
 function decimalMoneyRange(low, high) {
   return low === high ? decimalMoney(low) : `${decimalMoney(low)}–${decimalMoney(high)}`;
+}
+function barRateSummary(place) {
+  const unit = place.extraType === "pending"
+    ? "tipo de cobro pendiente"
+    : place.extraType === "person" ? "por persona / hora" : "importe fijo por hora";
+  const rates = place.barRates.map((rate, index) =>
+    `Hora ${index + 1}: ${rate === null ? "pendiente" : decimalMoney(rate)}`
+  ).join(" · ");
+  return `${rates} (${unit})`;
+}
+function barRateWarning(place, estimateData) {
+  const pending = [];
+  if (estimateData.unpricedBarHours) {
+    pending.push(`${estimateData.unpricedBarHours} ${estimateData.unpricedBarHours === 1 ? "hora extra sin tarifa" : "horas extra sin tarifa"}`);
+  }
+  if (place.extraType === "pending") pending.push("tipo de cobro pendiente");
+  return `⚠ ${pending.join(" y ")}; el coste real de la barra puede ser superior`;
 }
 function statusClass(status) { return `status-${status.toLowerCase().replaceAll(" ", "-")}`; }
 function statusPill(status) { return `<span class="status ${statusClass(status)}">${esc(status)}</span>`; }
@@ -324,6 +356,7 @@ function venueCard(place) {
         ${result.extrasSubtotal ? `<div class="price-extra">Incluye ${decimalMoney(result.extrasSubtotal)} en gastos extra</div>` : ""}
         ${result.pendingMenuPrices ? `<div class="price-extra">Hay menús seleccionados sin precio confirmado</div>` : ""}
         ${result.needsMenuPrice && !result.pendingMenuPrices ? `<div class="price-extra">Precio del menú pendiente; el total no incluye el banquete</div>` : ""}
+        ${result.barRatePending ? `<div class="price-extra">${barRateWarning(place, result)}</div>` : ""}
       </div>
       ${availability(place, result)}
       <div class="card-actions">
@@ -349,6 +382,10 @@ function renderTable() {
     ["Mínimo de comida y bebida", place => place.minimumSpend ? money(place.minimumSpend) : "No indicado"],
     ["Menú adulto / infantil", place => `${moneyRange(estimate(place).adultRateLow, estimate(place).adultRateHigh)} / ${money(place.childMenu)}`],
     ["Barra incluida", place => `${place.includedHours} h`],
+    ["Tarifas por hora extra", place => {
+      const result = estimate(place);
+      return `${barRateSummary(place)}${result.barRatePending ? `<div class="price-extra">${barRateWarning(place, result)}</div>` : ""}`;
+    }],
     ["Plan B", place => esc(place.planB)],
     ["Espacio exterior", place => esc(place.outdoor)],
     ["Exclusividad", place => place.exclusiveKnown ? (place.exclusive ? "Sí" : "No") : "Por confirmar"],
@@ -564,8 +601,11 @@ function openForm(place = null) {
       ${field("childMenu", "Menú infantil (€/persona)", p.childMenu, "number", { min: 0, step: "0.01" })}
       ${field("includedHours", "Horas de barra libre incluidas", p.includedHours, "number", { min: 0, max: 24, step: 1, hint: "Se descuentan de las horas elegidas en la calculadora global." })}
       ${field("minimumBar", "Mínimo de personas para barra libre", p.minimumBar, "number", { min: 0, step: 1 })}
-      ${field("extraRate", "Precio por hora adicional de barra libre (€)", p.extraRate, "number", { min: 0, step: "0.01", hint: "Se aplica a cada hora elegida que supere las incluidas." })}
+      <div class="bar-rate-fields full">
+        ${p.barRates.map((rate, index) => field(`barRate${index + 1}`, `Hora extra ${index + 1} (€)`, rate ?? "", "number", { min: 0, step: "0.01" })).join("")}
+      </div>
       ${field("barExtraType", "Cómo se cobra cada hora adicional", p.extraType, "select", { values: fields.barExtraType })}
+      <p class="form-note full">Configura el precio de cada hora extra por separado. Las horas sin tarifa confirmada no se incluyen en el cálculo; solo se pueden configurar hasta 3.</p>
     </div></fieldset>
     <fieldset class="form-section"><legend>Gastos Extra / Suplementos</legend>
       <p class="form-note">Añade partidas fijas o importes por adulto. Se consideran importes finales con IVA incluido.</p>
@@ -629,13 +669,9 @@ function openDetails(place) {
   const barTotal = result.barNet;
   const barTotalMax = result.barNetMax;
   const venueTotal = place.rent;
-  const barDescription = result.menuBarRateHigh
-    ? `Barra seleccionada: ${decimalMoneyRange(result.menuBarRateLow, result.menuBarRateHigh)} por persona y hora`
-    : place.extraType === "pending"
-      ? "Tipo de cobro pendiente de confirmar"
-      : place.extraType === "person"
-        ? `${money(place.extraRate)} por persona y hora`
-        : `${money(place.extraRate)} fijos por hora`;
+  const menuBarDescription = result.menuBarRateHigh
+    ? ` · Opciones de menú seleccionadas: ${decimalMoneyRange(result.menuBarRateLow, result.menuBarRateHigh)} por persona y hora`
+    : "";
   const menuOptions = place.menuOptions.length
     ? place.menuOptions.map(menu => {
       const unit = menu.unit === "fixed" ? "fijo total" : menu.unit === "guestHour" ? "por persona y hora" : "por adulto";
@@ -659,7 +695,8 @@ function openDetails(place) {
         <div class="budget-row total"><span>Coste total estimado</span><strong>${decimalMoneyRange(result.total, result.totalMax)}</strong></div>
         <div class="budget-row"><span>Coste real por invitado</span><strong>${decimalMoneyRange(result.perGuest, result.perGuestMax)}</strong></div>
       </div>${availability(place, result)}
-      <p class="detail-note">Tarifa de barra libre: ${barDescription} · ${place.includedHours} h incluidas · ${result.extraCount} h cobrables de ${result.barHours} h elegidas</p>
+      <p class="detail-note">Tarifas de barra libre: ${barRateSummary(place)}${menuBarDescription} · ${place.includedHours} h incluidas · ${result.extraCount} h cobrables de ${result.barHours} h elegidas</p>
+      ${result.barRatePending ? `<p class="detail-note">${barRateWarning(place, result)}.</p>` : ""}
     </section>
     <section class="detail-block"><h3>Gastos Extra / Suplementos</h3>
       <div class="detail-budget"><div class="detail-extra-list">${extraLines}</div>
@@ -834,7 +871,9 @@ function markLookupPendingFields(form) {
     ["childMenu", "Precio no encontrado; introduce el precio real antes de tomar decisiones."],
     ["includedHours", "Horas incluidas no publicadas; confirma con el espacio."],
     ["minimumBar", "Mínimo de personas para barra libre pendiente de confirmar."],
-    ["extraRate", "Precio de hora extra no publicado; confirma con el espacio."],
+    ["barRate1", "Precio de la primera hora extra no publicado; confirma con el espacio."],
+    ["barRate2", "Precio de la segunda hora extra no publicado; confirma con el espacio."],
+    ["barRate3", "Precio de la tercera hora extra no publicado; confirma con el espacio."],
     ["barExtraType", "Tipo de cobro pendiente de confirmar."],
     ["planB", "Plan B por lluvia no publicado; confirma espacios interiores o carpa."],
     ["outdoor", "Espacios exteriores no confirmados en los datos públicos consultados."],
@@ -964,11 +1003,11 @@ function importMenuText(form) {
     { name: "adultMenu", match: /men[uú]\s*(?:de\s*)?adult|adult[oa]s?/i, exclude: /niñ|infantil/i, label: "menú adulto" },
     { name: "childMenu", match: /men[uú]\s*(?:de\s*)?(?:niñ|infantil)|niñ[oa]s?|infantil/i, exclude: /adult/i, label: "menú infantil" },
     { name: "rent", match: /alquiler\s+(?:del\s+)?(?:espacio|sal[oó]n|finca)|alquiler\s+de\s+espacio/i, label: "alquiler del espacio" },
-    { name: "extraRate", match: /hora\s+extra.*barra|barra.*hora\s+extra|hora\s+adicional/i, label: "hora extra" }
+    { name: "barRate1", match: /hora\s+extra.*barra|barra.*hora\s+extra|hora\s+adicional/i, label: "primera hora extra" }
   ];
   const barLine = lines.find(line => /hora\s+extra.*barra|barra.*hora\s+extra|hora\s+adicional/i.test(line));
   patterns.forEach(pattern => {
-    const line = pattern.name === "extraRate" ? barLine : lines.find(candidate => pattern.match.test(candidate) && !pattern.exclude?.test(candidate));
+    const line = pattern.name === "barRate1" ? barLine : lines.find(candidate => pattern.match.test(candidate) && !pattern.exclude?.test(candidate));
     const amount = line ? parseMenuPrice(line) : null;
     if (amount !== null) {
       form.elements[pattern.name].value = amount;
@@ -1087,7 +1126,7 @@ function importBodasText(form) {
   const spendLine = lines.find(line => /(?:gasto|consumo).{0,30}m[ií]nimo|m[ií]nimo.{0,30}(?:gasto|consumo)/i.test(line) && /comida|bebida|restauraci[oó]n/i.test(line));
   const spendAmount = spendLine ? parseMenuPrice(spendLine) : null;
   if (spendAmount !== null) assign("minimumSpend", spendAmount, `Mínimo de comida/bebida interpretado (${spendLine}); se considera final con IVA incluido, confirma qué conceptos cubre.`);
-  if (barAmount !== null) assign("extraRate", barAmount, `Hora extra interpretada (${barLine}); comprueba el importe.`);
+  if (barAmount !== null) assign("barRate1", barAmount, `Primera hora extra interpretada (${barLine}); comprueba el importe.`);
   if (barLine && /por\s+(?:persona|adulto)|persona\s*\/\s*hora/i.test(barLine)) {
     form.elements["barExtraType"].value = "person";
     markAutofilled(form, "barExtraType", "La ficha indica un cobro por persona; compruébalo.", "Bodas.net");
@@ -1161,10 +1200,16 @@ async function submitForm(form) {
     return;
   }
   const data = new FormData(form);
-  const numericKeys = ["distanceKm", "distanceMin", "minimum", "minimumBar", "rent", "minimumSpend", "adultMenu", "childMenu", "includedHours", "extraRate", "feeDj", "feePhoto", "feeCatering", "referenceBudget", "referenceGuests", "rating"];
+  const numericKeys = ["distanceKm", "distanceMin", "minimum", "minimumBar", "rent", "minimumSpend", "adultMenu", "childMenu", "includedHours", "feeDj", "feePhoto", "feeCatering", "referenceBudget", "referenceGuests", "rating"];
   const value = Object.fromEntries(data.entries());
+  value.barRates = [1, 2, 3].map(index => {
+    const rawRate = form.elements[`barRate${index}`].value.trim();
+    return rawRate === "" ? null : Number(rawRate);
+  });
+  value.extraRate = value.barRates[0] ?? 0;
   value.extraType = value.barExtraType;
   delete value.barExtraType;
+  ["barRate1", "barRate2", "barRate3"].forEach(key => delete value[key]);
   value.distanceOrigin = form.dataset.distanceOrigin === ROUTE_ORIGIN.id ? ROUTE_ORIGIN.id : "";
   numericKeys.forEach(key => { value[key] = Number(value[key] || 0); });
   value.exclusiveKnown = value.exclusiveStatus !== "pending";
