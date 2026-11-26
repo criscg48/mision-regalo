@@ -1,175 +1,94 @@
 <!DOCTYPE html>
 <html lang="es">
-
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Misión regalo</title>
-  <!-- Compiled and minified CSS -->
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/materialize/1.0.0/css/materialize.min.css">
-  <!-- Compiled and minified JavaScript -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/materialize/1.0.0/js/materialize.min.js"></script>
-  <!--Let browser know website is optimized for mobile-->
-  
-  <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
-
-  <link rel="stylesheet" type="text/css" href="css/miEstilo.css">
-  <style>
-    /* Temporizador */
-    #demo {
-      font-size: 1.5rem;
-      font-family: "Courier New", monospace;
-      background: rgba(0, 0, 0, 0.4);
-      padding: 10px 20px;
-      border-radius: 10px;
-      display: inline-block;
-      margin-top: 15px;
-      letter-spacing: 2px;
-      color: white;
-      text-shadow: 1px 1px 4px rgba(0, 0, 0, 0.6);
-    }
-
-    /* Botones de pistas */
-    .pistas-btn {
-      margin: 6px 4px;
-      border-radius: 10px;
-      font-weight: 600;
-      transition: all 0.3s ease;
-    }
-
-    .pistas-btn:hover {
-      transform: scale(1.05);
-      box-shadow: 0 6px 15px rgba(0, 0, 0, 0.4);
-    }
-  </style>
-  <link rel="icon" type="image/svg+xml" href="./favicon.svg?v=2">
-  <link rel="shortcut icon" href="./favicon.svg?v=2">
-  <link rel="icon" type="image/png" sizes="180x180" href="./apple-touch-icon.png?v=2">
-  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png?v=2">
-  <meta name="theme-color" content="#a1887f">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f5f0">
+  <title>Entre sitios — Comparador de espacios</title>
+  <link rel="stylesheet" href="./css/app.css">
 </head>
-
-<body class="mision-regalo">
-  <div class="bg">
-    <nav class="brown lighten-3">
-      <div class="nav-wrapper">
-        <a href="index.html" class="brand-logo">
-          <i class="material-icons">home</i>
-        </a>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Entre sitios, inicio">
+        <span class="brand-mark">e</span><span class="brand-name">entre sitios</span>
+        <span class="brand-note">vuestro día, a vuestro ritmo</span>
+      </a>
+      <div class="top-actions">
+        <button class="btn btn-quiet" id="export-button" type="button">Exportar JSON</button>
+        <button class="btn btn-quiet" id="import-button" type="button">Importar</button>
+        <button class="btn btn-primary" id="add-button" type="button">＋ Añadir lugar</button>
+        <input id="import-file" class="hidden" type="file" accept="application/json,.json">
       </div>
-    </nav>
-
-    <audio id="bg-music" loop>
-      <source src="media/suspense.mp3" type="audio/mpeg">
-      Tu navegador no soporta audio en HTML5.
-    </audio>
-
-    <header>
-      <h2 class="white-text center-align">Misión: Regalo de Cumpleaños</h2>
-      <h6 class="white-text center-align">Cada día tendrás una nueva pista</h6>
     </header>
+    <div id="storage-status" class="storage-warning hidden" role="status" aria-live="polite"></div>
 
-    <main class="container center-align">
-      <div class="row">
-        <div class="center-align">
-          <!-- Pistas -->
-          <a id="pista1" class="waves-effect waves-light btn brown lighten-2 pistas-btn" href="pistas/pista4.html"
-            style="display:none;">Pista 1</a><br><br>
-          <a id="pista2" class="waves-effect waves-light btn brown lighten-2 pistas-btn" href="pistas/pista5.html"
-            style="display:none;">Pista 2</a><br><br>
-          <a id="pista3" class="waves-effect waves-light btn brown lighten-2 pistas-btn" href="pistas/pista6.html"
-            style="display:none;">Pista 3</a><br><br>
-          <a id="pista4" class="waves-effect waves-light btn brown lighten-2 pistas-btn" href="pistas/pista7.html"
-            style="display:none;">Pista 4</a><br><br>
-          <!-- Botón final -->
-          <a id="miEnlace" class="waves-effect waves-light btn brown lighten-2 pistas-btn"
-            style="display:none;">Comprobar código</a>
+    <main>
+      <section class="hero">
+        <div>
+          <div class="eyebrow">Planificad con calma</div>
+          <h1>El lugar perfecto<br>para celebrar lo vuestro.</h1>
+          <p>Comparad espacios, imaginad vuestro día y encontrad el que encaja.</p>
+        </div>
+        <div class="hero-aside"><strong id="venue-count">3</strong>espacios en vuestra lista</div>
+      </section>
 
-          <p class="white-text bold">Tiempo restante hasta la siguiente pista o hasta comprobar el código final:</p>
-          <p id="demo" class="flow-text"></p>
+      <section class="scenario" aria-label="Calculadora de invitados y presupuesto">
+        <div>
+          <div class="scenario-title"><label for="adults-range">Adultos</label><output id="adults-output" for="adults-range">50</output></div>
+          <div class="range-line">
+            <input id="adults-range" type="range" min="0" max="50" value="50" aria-label="Número de adultos">
+            <input id="adults-number" class="number-input" type="number" min="0" max="50" value="50" aria-label="Número de adultos">
+          </div>
+        </div>
+        <div>
+          <div class="scenario-title"><label for="children-range">Niños</label><output id="children-output" for="children-range">10</output></div>
+          <div class="range-line">
+            <input id="children-range" type="range" min="0" max="50" value="10" aria-label="Número de niños">
+            <input id="children-number" class="number-input" type="number" min="0" max="50" value="10" aria-label="Número de niños">
+          </div>
+        </div>
+        <div>
+          <div class="scenario-title"><label for="bar-hours">Horas de barra libre deseadas</label></div>
+          <div class="select-wrap">
+            <select id="bar-hours" aria-label="Horas de barra libre deseadas">
+              <option value="0">0 horas</option><option value="1">1 hora</option><option value="2">2 horas</option>
+              <option value="3">3 horas</option><option value="4">4 horas</option>
+            </select>
+            <span>Se descuentan las horas incluidas en cada lugar</span>
+          </div>
+        </div>
+      </section>
+      <div class="summary-strip">
+        <strong id="guest-summary">130 invitados</strong><span class="summary-dot"></span>
+        <span id="scenario-hours-label">0 horas de barra libre</span><span class="summary-dot"></span>
+        <span>Todos los precios se consideran con IVA incluido</span>
+      </div>
+
+      <div class="toolbar">
+        <div class="tabs" role="tablist" aria-label="Vista de lugares">
+          <button class="tab active" id="cards-tab" type="button" role="tab" aria-selected="true">▦ &nbsp;Tarjetas</button>
+          <button class="tab" id="table-tab" type="button" role="tab" aria-selected="false">☷ &nbsp;Comparativa</button>
+        </div>
+        <div class="toolbar-right">
+          <span id="view-count" class="brand-note">3 lugares guardados</span>
+          <button class="btn btn-primary" id="add-button-secondary" type="button">＋ Añadir lugar</button>
         </div>
       </div>
+      <section id="cards-view" class="venue-grid" aria-label="Lugares guardados"></section>
+      <section id="table-view" class="comparison-wrap hidden" aria-label="Tabla comparativa"></section>
     </main>
-
-    <!-- Materialize JS -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/materialize/1.0.0/js/materialize.min.js"></script>
-
-    <script>
-      const audio = document.getElementById('bg-music');
-      let activated = false;
-
-      function activarMusica() {
-        if (!activated) {
-          audio.play().then(() => {
-            activated = true;
-            console.log("🎶 Música iniciada");
-          }).catch(err => {
-            console.warn("No se pudo iniciar el audio:", err);
-          });
-        }
-      }
-
-      // Se activa en el primer clic o primer scroll
-      window.addEventListener('click', activarMusica, { once: true });
-      window.addEventListener('scroll', activarMusica, { once: true });
-      // Fechas de desbloqueo de pistas
-      const pistas = [
-        { id: "pista1", fecha: new Date("Oct 20, 2026 20:00:00") },
-        { id: "pista2", fecha: new Date("Oct 21, 2026 20:00:00") },
-        { id: "pista3", fecha: new Date("Oct 22, 2026 20:00:00") },
-        { id: "pista4", fecha: new Date("Oct 23, 2026 22:30:00") }
-      ];
-
-      // Pista final
-      const enlaceFinal = { id: "miEnlace", fecha: new Date("Oct 24, 2026 19:00:00"), href: "pistas/pistafinal.html" };
-
-      const demo = document.getElementById("demo");
-
-      function actualizarPistas() {
-        const now = new Date().getTime();
-        let proximaFecha = null;
-
-        // Mostrar pistas desbloqueadas
-        pistas.forEach(p => {
-          const btn = document.getElementById(p.id);
-          if (now >= p.fecha.getTime()) {
-            btn.style.display = "inline-block";
-          } else {
-            btn.style.display = "none";
-            if (!proximaFecha || p.fecha.getTime() < proximaFecha) proximaFecha = p.fecha.getTime();
-          }
-        });
-
-        // Mostrar enlace final si ha llegado su fecha
-        const btnFinal = document.getElementById(enlaceFinal.id);
-        if (now >= enlaceFinal.fecha.getTime()) {
-          btnFinal.style.display = "inline-block";
-          btnFinal.setAttribute("href", enlaceFinal.href);
-        } else {
-          btnFinal.style.display = "none";
-          btnFinal.removeAttribute("href");
-          if (!proximaFecha || enlaceFinal.fecha.getTime() < proximaFecha) proximaFecha = enlaceFinal.fecha.getTime();
-        }
-
-        // Mostrar cuenta atrás hacia la próxima pista o final
-        if (proximaFecha) {
-          let t = proximaFecha - now;
-          let days = Math.floor(t / (1000 * 60 * 60 * 24));
-          let hours = Math.floor((t % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-          let minutes = Math.floor((t % (1000 * 60 * 60)) / (1000 * 60));
-          let seconds = Math.floor((t % (1000 * 60)) / 1000);
-
-          demo.innerHTML = days + "d " + hours + "h " + minutes + "m " + seconds + "s";
-        } else {
-          demo.innerHTML = "¡Todas las pistas desbloqueadas!";
-        }
-      }
-
-      // Actualiza cada segundo
-      setInterval(actualizarPistas, 1000);
-      actualizarPistas();
-    </script>
   </div>
-</body>
 
+  <dialog id="place-dialog" class="overlay-dialog" aria-labelledby="dialog-title">
+    <div class="dialog-head">
+      <h2 id="dialog-title">Ficha del lugar</h2>
+      <button class="dialog-close" type="button" aria-label="Cerrar">×</button>
+    </div>
+    <div class="dialog-body" id="dialog-content"></div>
+  </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
 </html>
